@@ -291,7 +291,7 @@ pivpn list
 sudo ss -lunp | grep 51820
 ```
 
-These commands provide visibility into WireGuard's listening port, configured peers, handshake timestamps, and network activity. A successful recent handshake and application-level connectivity from a remote client are still required to validate the Ethernet migration end-to-end.
+These commands provide visibility into WireGuard's listening port, configured peers, handshake timestamps, and network activity. End-to-end verification from a remote client after the Ethernet migration is documented in Section 5.
 
 ### Outcome
 
@@ -503,7 +503,27 @@ The screenshot below shows the actual interface addressing, route metrics, and a
 
 These changes aligned the gateway's forwarding destination and outbound NAT configuration with Ethernet.
 
-**Final end-to-end verification of WireGuard connectivity through Ethernet remains pending.** The presence of routing and NAT rules confirms their configuration but does not independently establish successful remote VPN connectivity.
+### End-to-End Verification
+
+Because the presence of routing and NAT rules does not by itself prove remote connectivity, I tested the VPN from outside the home network:
+
+1. Disabled Wi-Fi on a mobile phone so it connected over its cellular network.
+2. Connected the phone to the WireGuard VPN.
+3. Ran `sudo wg show` on the Raspberry Pi while generating traffic from the phone.
+
+The output confirmed:
+
+| Field | Observed Result | What It Proves |
+|---|---|---|
+| Endpoint | Public carrier IP (redacted) | The client connected from outside the LAN, not from `10.0.0.0/24` |
+| Latest Handshake | 13 seconds ago | A new handshake completed through the port forward to `10.0.0.88` (`eth0`) |
+| Transfer | 980.09 MiB received, 3.08 GiB sent | Traffic was actively flowing through the tunnel |
+
+![WireGuard Remote Handshake Verification](screenshots/wireguard-remote-handshake.png)
+
+*Figure 8. `sudo wg show` output confirming a recent handshake and active data transfer from a remote client on a cellular network (public endpoint IP redacted).*
+
+**Result: Resolved.** Remote WireGuard clients successfully establish connections through the Ethernet interface. Persistence of the NAT rules across a reboot has not yet been tested and is tracked as a follow-up item.
 
 ### Additional Challenges
 
