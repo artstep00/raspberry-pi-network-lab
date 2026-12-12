@@ -70,7 +70,7 @@ sudo nmcli connection modify "netplan-eth0" \
   ipv4.method manual
 ```
 
-The configuration establishes a predictable IPv4 address for the Ethernet interface, with the Xfinity gateway serving as the default route.
+The configuration establishes a predictable Ethernet IPv4 address and gateway. With `eth0` assigned a lower route metric than Wi-Fi, Ethernet is the preferred default route.
 
 ### Configuration Verification
 
@@ -209,9 +209,9 @@ I used PiVPN to create individual WireGuard configurations for authorized client
 pivpn add
 ```
 
-Each client receives a unique VPN configuration containing the settings necessary to establish an encrypted connection.
+Each client receives an individual VPN configuration containing the settings necessary to establish an encrypted connection.
 
-A sanitized example of the client configuration is shown below:
+A sanitized, abbreviated example of the client configuration is shown below (key material and other required peer fields omitted):
 
 ```ini
 [Interface]
@@ -224,7 +224,7 @@ AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25
 ```
 
-The `AllowedIPs` setting directs client traffic through the VPN tunnel, while the DNS configuration routes DNS requests to Pi-hole through the WireGuard interface.
+The `AllowedIPs` setting requests full-tunnel routing for IPv4 and IPv6 traffic, while the DNS setting points clients to Pi-hole through the WireGuard interface. Actual IPv6 forwarding and leak protection require separate validation.
 
 Sensitive credentials, including private keys and preshared keys, have been omitted.
 
@@ -236,7 +236,7 @@ To prevent these changes from interrupting VPN connectivity, I configured **Duck
 
 I created a Bash script that updates the DuckDNS record and configured a cron job to execute automatically every five minutes:
 
-```bash
+```cron
 */5 * * * * ~/duckdns/duck.sh >/dev/null 2>&1
 ```
 
@@ -268,8 +268,6 @@ I configured port forwarding on my Xfinity gateway with the following settings:
   <em>Figure 4. Xfinity gateway configuration showing UDP port 51820 forwarded to the Raspberry Pi.</em>
 </p>
 
-*Figure 4. Xfinity gateway port-forwarding configuration directing UDP 51820 traffic to the Raspberry Pi.*
-
 To support VPN client traffic leaving through Ethernet, I added a NAT masquerading rule for the WireGuard subnet:
 
 ```bash
@@ -293,11 +291,7 @@ pivpn list
 sudo ss -lunp | grep 51820
 ```
 
-These commands provide visibility into WireGuard's listening port, configured peers, handshake timestamps, and network activity.
-
-![WireGuard VPN Verification](screenshots/wireguard-verification.png)
-
-*Figure 5. WireGuard interface status displaying VPN configuration and connection information.*
+These commands provide visibility into WireGuard's listening port, configured peers, handshake timestamps, and network activity. A successful recent handshake and application-level connectivity from a remote client are still required to validate the Ethernet migration end-to-end.
 
 ### Outcome
 
@@ -325,7 +319,7 @@ I used Docker to containerize Uptime Kuma while installing Netdata directly on R
 
 I installed Docker to manage containerized applications on the Raspberry Pi.
 
-Uptime Kuma was deployed using the following Docker configuration:
+The following is a reproducible example of the Uptime Kuma deployment configuration (not a preserved historical shell command):
 
 ```bash
 docker run -d \
@@ -336,7 +330,7 @@ docker run -d \
   louislam/uptime-kuma:2.5.5
 ```
 
-The configuration includes:
+This example configuration includes:
 
 | Component | Configuration |
 |---|---|
@@ -344,9 +338,9 @@ The configuration includes:
 | Docker Image | `louislam/uptime-kuma:2.5.5` |
 | Web Interface | TCP 3001 |
 | Persistent Storage | Docker named volume |
-| Restart Policy | `unless-stopped` |
+| Example Restart Policy | `unless-stopped` |
 
-The named Docker volume preserves monitoring configurations and historical availability data independently of the container's lifecycle.
+A named Docker volume preserves monitoring configurations and historical availability data independently of the container's lifecycle.
 
 ### Service Availability Monitoring
 
@@ -354,19 +348,18 @@ I configured Uptime Kuma to monitor essential components of my network infrastru
 
 | Monitored Service | Monitoring Method |
 |---|---|
-| Xfinity Gateway | ICMP Ping |
+| Xfinity Gateway (Router) | ICMP Ping |
 | Internet Connectivity | ICMP Ping |
-| Pi-hole Web Interface | HTTPS |
-| Pi-hole DNS Port | TCP 53 |
-| Netdata Dashboard | HTTP |
+| Pi-hole DNS Monitor | TCP 53 |
+| Raspberry Pi Admin Interface | HTTPS |
 
-These checks provide visibility into network connectivity and service availability.
+These four monitors provide visibility into network connectivity and service availability. At the time of the dashboard capture, all four were reporting **Up**. The historical availability figures were 99.75% for Internet, 99.79% for the DNS monitor, 99.79% for the administration interface, and 99.90% for the router. The event log also recorded temporary interruptions; their exact causes were not established from the dashboard alone.
 
 Monitoring TCP port `53` verifies that the DNS port accepts TCP connections, but does not independently confirm successful DNS resolution or filtering.
 
 ![Uptime Kuma Dashboard](screenshots/uptime-kuma-dashboard.png)
 
-*Figure 6. Uptime Kuma dashboard displaying network infrastructure and service availability monitoring.*
+*Figure 5. Uptime Kuma dashboard displaying network infrastructure and service availability monitoring.*
 
 ### Netdata Performance Monitoring
 
@@ -388,7 +381,7 @@ http://10.0.0.50:19999
 
 ![Netdata Dashboard](screenshots/netdata-dashboard.png)
 
-*Figure 7. Netdata dashboard displaying Raspberry Pi system performance metrics.*
+*Figure 6. Netdata dashboard displaying Raspberry Pi system performance metrics.*
 
 ### Monitoring Verification
 
@@ -500,11 +493,13 @@ The resulting configuration showed:
 | Wi-Fi Route Metric | `600` |
 | WireGuard NAT | Masquerading rules for `eth0` and `wlan0` |
 
-Both WireGuard masquerading rules were present in the active NAT configuration.
+Both WireGuard masquerading rules were present in the active NAT configuration. This does not verify persistence after reboot or that forwarding and firewall rules allow all intended traffic.
+
+The screenshot below shows the actual interface addressing, route metrics, and active NAT rules. Public IPv6 addresses have been redacted for privacy.
 
 ![Network Routing and NAT Verification](screenshots/routing-nat-verification.png)
 
-*Figure 8. Raspberry Pi network interfaces, routing table, and WireGuard NAT masquerading rules.*
+*Figure 7. Raspberry Pi network interfaces, routing metrics, and WireGuard NAT masquerading rules (public IPv6 addresses redacted).*
 
 These changes aligned the gateway's forwarding destination and outbound NAT configuration with Ethernet.
 
